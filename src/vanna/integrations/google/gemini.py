@@ -33,6 +33,8 @@ class GeminiLlmService(LlmService):
         api_key: API key; falls back to env `GOOGLE_API_KEY` or `GEMINI_API_KEY`.
             GOOGLE_API_KEY takes precedence if both are set.
         temperature: Temperature for generation (0.0-2.0). Default 0.7.
+        thinking_budget: Token budget for Gemini's thinking mode. If not set,
+            thinking_config is omitted entirely from the request.
         extra_config: Extra kwargs forwarded to GenerateContentConfig.
     """
 
@@ -41,6 +43,7 @@ class GeminiLlmService(LlmService):
         model: Optional[str] = None,
         api_key: Optional[str] = None,
         temperature: float = 0.7,
+        thinking_budget: Optional[int] = None,
         **extra_config: Any,
     ) -> None:
         try:
@@ -71,6 +74,7 @@ class GeminiLlmService(LlmService):
 
         # Store generation config
         self.temperature = temperature
+        self.thinking_budget = thinking_budget
         self.extra_config = extra_config
 
     async def send_request(self, request: LlmRequest) -> LlmResponse:
@@ -256,7 +260,7 @@ class GeminiLlmService(LlmService):
                     function_name = m.tool_call_id.replace("call_", "")
 
                     # Include thought_signature in the function response Part if
-                    # available — required by Gemini 3 for correct tool processing.
+                    # available ï¿½ required by Gemini 3 for correct tool processing.
                     fn_part_kwargs: dict = {
                         "function_response": self._types.FunctionResponse(
                             name=function_name, response=response_content
@@ -294,9 +298,14 @@ class GeminiLlmService(LlmService):
 
         # Build generation config
         config_dict = {
-            "temperature": request.temperature,
+            "temperature": self.temperature,
             **self.extra_config,
         }
+
+        if self.thinking_budget is not None:
+            config_dict["thinking_config"] = self._types.ThinkingConfig(
+                thinking_budget=self.thinking_budget
+            )
 
         if request.max_tokens is not None:
             config_dict["max_output_tokens"] = request.max_tokens
